@@ -3,12 +3,10 @@
 
 from __future__ import annotations
 
-import hashlib
 import hmac
-
+import logging
 from typing import Any
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
@@ -29,16 +27,21 @@ from app.users.exceptions.auth_exceptions import (
     EmailAlreadyExistsError,
     UsernameAlreadyExistsError,
 )
-
 from app.utils.types.auth_types import (
     AuthVerifyRegistrationOTPInputType,
     AuthTokenResultType,
 )
+from app.users.services.auth.utils_services import (
+    build_registration_key,
+    hash_otp,
+    normalize_email,
+)
 
+
+logger = logging.getLogger(__name__)
 
 User = get_user_model()
 
-REGISTRATION_KEY_PREFIX = "users:registration:"
 REGISTRATION_LOCK_PREFIX = "users:registration:lock:"
 
 OTP_MAX_ATTEMPTS = 5
@@ -46,66 +49,29 @@ OTP_LOCK_TIMEOUT = 30
 OTP_LOCK_BLOCKING_TIMEOUT = 5
 
 
-def _build_registration_key(email: str) -> str:
-    """
-    Build the Redis key for a pending registration.
-
-    Args:
-        email: User email address.
-
-    Returns:
-        Hashed Redis registration key.
-    """
-
-    normalized_email = email.strip().lower()
-    email_hash = hashlib.sha256(
-        normalized_email.encode("utf-8")
-    ).hexdigest()
-
-    return f"{REGISTRATION_KEY_PREFIX}{email_hash}"
-
-
-def _hash_otp(email: str, otp: str) -> str:
-    """
-    Create an HMAC digest for OTP verification.
-
-    Args:
-        email: Registration email.
-        otp: Submitted OTP.
-
-    Returns:
-        HMAC-SHA256 hexadecimal digest.
-    """
-
-    normalized_email = email.strip().lower()
-
-    message = f"{normalized_email}:{otp}".encode("utf-8")
-    secret = settings.SECRET_KEY.encode("utf-8")
-
-    return hmac.new(
-        secret,
-        message,
-        hashlib.sha256,
-    ).hexdigest()
-
-
 def _get_pending_registration(
     registration_key: str,
 ) -> dict[str, Any]:
     """
-    Retrieve pending registration data from Redis.
+    Retrieve pending registration data from cache.
 
     Args:
-        registration_key: Redis registration key.
+        registration_key: Registration cache key.
 
     Returns:
         Pending registration data.
 
     Raises:
-        PendingRegistrationNotFoundError: If registration does not exist.
+        PendingRegistrationNotFoundError:
+            If registration does not exist or has expired.
     """
-
     registration_data = cache.get(registration_key)
+
+    logger.info(
+        "Registration lookup: exists=%s, type=%s",
+        registration_data is not None,
+        type(registration_data).__name__,
+    )
 
     if not isinstance(registration_data, dict):
         raise PendingRegistrationNotFoundError(
@@ -128,15 +94,15 @@ def _validate_otp(
     Args:
         email: Registration email.
         submitted_otp: OTP provided by the user.
-        registration_key: Redis registration key.
+        registration_key: Registration cache key.
         registration_data: Stored registration information.
 
     Raises:
         InvalidOTPError: If OTP is incorrect.
         OTPAttemptsExceededError: If maximum attempts are exceeded.
-        ApplicationError: If registration TTL cannot be determined.
+        PendingRegistrationNotFoundError: If registration has expired.
+        ApplicationError: If registration data is invalid.
     """
-
     attempts = int(registration_data.get("attempts", 0))
 
     if attempts >= OTP_MAX_ATTEMPTS:
@@ -152,7 +118,10 @@ def _validate_otp(
             str(_("Invalid pending registration data."))
         )
 
-    submitted_hash = _hash_otp(email, submitted_otp)
+    submitted_hash = hash_otp(
+        email=email,
+        otp=submitted_otp,
+    )
 
     if not hmac.compare_digest(stored_hash, submitted_hash):
         attempts += 1
@@ -189,10 +158,10 @@ def _create_user(
     """
     Create a user using validated pending registration data.
 
-    The password is already hashed before being stored in Redis.
+    The password is already hashed before being stored in cache.
 
     Args:
-        registration_data: Validated pending registration data.
+        registration_data: Pending registration information.
 
     Returns:
         Newly created user instance.
@@ -200,9 +169,9 @@ def _create_user(
     Raises:
         EmailAlreadyExistsError: If email is already registered.
         UsernameAlreadyExistsError: If username is already registered.
+        ApplicationError: If database integrity fails.
     """
-
-    email = str(registration_data["email"]).strip().lower()
+    email = normalize_email(str(registration_data["email"]))
     username = str(registration_data["username"]).strip()
 
     if User.objects.filter(email=email).exists():
@@ -223,6 +192,7 @@ def _create_user(
             password=registration_data["password"],
             birth_date=registration_data.get("birth_date"),
         )
+
     except IntegrityError as exc:
         raise ApplicationError(
             str(_("Could not create the user account."))
@@ -234,12 +204,11 @@ def _generate_auth_tokens(user: Any) -> tuple[str, str]:
     Generate SimpleJWT access and refresh tokens.
 
     Args:
-        user: Authenticated user instance.
+        user: Newly authenticated user.
 
     Returns:
-        Tuple containing access token and refresh token.
+        Access and refresh JWT tokens.
     """
-
     refresh = RefreshToken.for_user(user)
 
     return (
@@ -254,8 +223,7 @@ def verify_registration_otp(
     """
     Verify registration OTP, create the user and issue JWT tokens.
 
-    A Redis lock prevents concurrent verification of the same
-    pending registration.
+    A Redis lock prevents concurrent verification attempts.
 
     Args:
         data: Registration verification input.
@@ -266,14 +234,20 @@ def verify_registration_otp(
     Raises:
         PendingRegistrationNotFoundError: Registration is missing or expired.
         InvalidOTPError: Submitted OTP is incorrect.
-        OTPAttemptsExceededError: Maximum failed attempts reached.
+        OTPAttemptsExceededError: Maximum attempts reached.
         ApplicationError: Redis or registration processing failure.
     """
+    email = normalize_email(data.email)
+    registration_key = build_registration_key(email)
 
-    email = data.email.strip().lower()
-
-    registration_key = _build_registration_key(email)
     lock_key = f"{REGISTRATION_LOCK_PREFIX}{registration_key}"
+
+    logger.info(
+        "Registration verification: key_fingerprint=%s",
+        __import__("hashlib").sha256(
+            registration_key.encode("utf-8")
+        ).hexdigest()[:12],
+    )
 
     redis_connection = get_redis_connection("default")
 
@@ -296,9 +270,9 @@ def verify_registration_otp(
                 registration_key
             )
 
-            stored_email = str(
-                registration_data.get("email", "")
-            ).strip().lower()
+            stored_email = normalize_email(
+                str(registration_data.get("email", ""))
+            )
 
             if not hmac.compare_digest(stored_email, email):
                 raise PendingRegistrationNotFoundError(

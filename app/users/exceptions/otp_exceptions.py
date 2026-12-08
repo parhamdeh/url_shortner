@@ -1,5 +1,6 @@
 
 from app.utils.exceptions.app import ApplicationError
+from rest_framework import status
 
 
 class OTPError(ApplicationError):
@@ -30,8 +31,11 @@ class OTPGenerationError(OTPError):
     """Raised when generating an OTP fails."""
 
 
-class PendingRegistrationNotFoundError(OTPError):
-    """Raised when no pending registration exists in cache."""
+class PendingRegistrationNotFoundError(ApplicationError):
+    """Raised when pending registration does not exist or has expired."""
+
+    default_code = "pending_registration_not_found"
+    default_status_code = status.HTTP_404_NOT_FOUND
 
 
 class PendingRegistrationExpiredError(OTPError):

@@ -30,7 +30,7 @@ class SignUpApi(APIView):
     renderer_classes = (CustomResponseRenderer,)
 
     @extend_schema(
-        tags=["auth"],
+        tags=["Authentication"],
         request=SignUpSerializer,
         responses={
             status.HTTP_202_ACCEPTED: PendingOtpResponseSerializer,

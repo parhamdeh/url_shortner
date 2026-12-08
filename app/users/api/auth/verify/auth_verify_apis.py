@@ -21,6 +21,10 @@ from app.users.services.auth.verify_services import (
     verify_registration_otp,
 )
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 class VerifyRegistrationOTPApi(APIView):
     """Verify registration OTP and authenticate the new user."""
@@ -44,6 +48,8 @@ class VerifyRegistrationOTPApi(APIView):
     )
     def post(self, request: Request) -> Response:
         """Verify OTP and return authentication credentials."""
+
+        logger.warning("VERIFY API VIEW REACHED")
 
         serializer = VerifyRegistrationOTPSerializer(
             data=request.data,
