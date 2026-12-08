@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 
 from app.sms_gateway.content import render_email
-from app.sms_gateway.exceptions import PermanentDeliveryError, RetryableDeliveryError
+from app.sms_gateway.exceptions.provider_exceptions import PermanentDeliveryError, RetryableDeliveryError
 from app.sms_gateway.interfaces import MessagePayload, MessageSender
 
 logger = logging.getLogger(__name__)

@@ -1,32 +1,48 @@
-"""Factory/registry that resolves a MessageSender by channel and provider."""
+
+"""Factory and registry for message sender strategies."""
 
 from __future__ import annotations
 
-from django.conf import settings
-
 from app.sms_gateway.interfaces import MessageSender
 from app.sms_gateway.provider.email import EmailSender
+from app.sms_gateway.exceptions.provider_exceptions import SMSConfigurationError
 
 
 _CHANNEL_SENDERS: dict[str, type[MessageSender]] = {
     "email": EmailSender,
 }
 
+
 class MessageSenderFactory:
-    """Return the configured strategy for a logical channel (`sms` or `email`)."""
+    """
+    Resolve a message sender based on its logical channel.
+    """
 
     def get(self, channel: str) -> MessageSender:
         """
-        Resolve a sender.
+        Return the sender associated with the requested channel.
 
-        `phone` is treated as `sms` so authentication code can speak in
-        identifier-channel terms.
+        Args:
+            channel: Logical delivery channel.
+
+        Returns:
+            Configured message sender instance.
+
+        Raises:
+            SMSConfigurationError: If the channel is unsupported.
         """
 
-        normalized = "sms" if channel in {"sms", "phone"} else channel
+        normalized = channel.strip().lower()
 
-        try:
-            sender_cls = _CHANNEL_SENDERS[normalized]
-        except KeyError as exc:
-            raise ValueError(f"Unknown messaging channel: {channel}") from exc
+        if normalized == "phone":
+            normalized = "sms"
+
+        sender_cls = _CHANNEL_SENDERS.get(normalized)
+
+        if sender_cls is None:
+            raise SMSConfigurationError(
+                message="Unsupported messaging channel.",
+                extra={"channel": normalized},
+            )
+
         return sender_cls()
