@@ -1,0 +1,6 @@
+[2026-11-16 11:55:07,018] INFO django.utils.autoreload autoreload:686 - Watching for file changes with StatReloader
+[2026-11-16 11:59:40,779] INFO django.utils.autoreload autoreload:686 - Watching for file changes with StatReloader
+[2026-11-16 12:00:16,962] INFO django.utils.autoreload autoreload:686 - Watching for file changes with StatReloader
+[2026-11-16 12:01:09,208] INFO django.utils.autoreload autoreload:686 - Watching for file changes with StatReloader
+[2026-11-16 12:01:36,934] INFO django.utils.autoreload autoreload:269 - C:\Users\Bob\Desktop\shortner\app\users\apps.py changed, reloading.
+[2026-11-16 12:01:38,648] INFO django.utils.autoreload autoreload:686 - Watching for file changes with StatReloader

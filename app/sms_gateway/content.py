@@ -5,7 +5,7 @@ from __future__ import annotations
 from django.utils.translation import gettext as _
 
 
-OTP_EMAIL_TEMPLATE = "otp_email"
+OTP_EMAIL_TEMPLATE = "registration_otp"
 NOTIFICATION_EMAIL_TEMPLATE = "notification_email"
 
 

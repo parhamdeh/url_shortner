@@ -82,3 +82,6 @@ class SignUpSerializer(serializers.Serializer):
         validate_password(password)
 
         return attrs
+
+class PendingOtpResponseSerializer(serializers.Serializer):
+    ...

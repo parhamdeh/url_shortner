@@ -10,7 +10,7 @@ from typing import Any
 from celery import shared_task
 from django.core.cache import cache
 
-from app.sms_gateway.exceptions import (
+from app.sms_gateway.exceptions.provider_exceptions import (
     PermanentDeliveryError,
     RetryableDeliveryError,
 )

@@ -1,7 +1,6 @@
-# Django Built-in apps
-from django.urls import path, include
+"""Main API URL configuration."""
 
-# Third Party apps
+from django.urls import include, path
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularRedocView,
@@ -9,32 +8,26 @@ from drf_spectacular.views import (
 )
 
 app_name = "api"
-url_patterns = [
 
-    # OpenAPI schema
+urlpatterns = [
     path(
-        route="api/schema/",
-        view=SpectacularAPIView.as_view(),
-        name="schema"
+        "api/schema/",
+        SpectacularAPIView.as_view(),
+        name="schema",
+    ),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(
+            url="/api/schema/",
         ),
-
-    # Swagger UI
-    path(
-        route="api/docs/",
-        view=SpectacularSwaggerView.as_view(url_name="schema"),
         name="swagger-ui",
     ),
-
-    # Users Endpoints
     path(
-        route="api/users/",
-        view=include("app.users.urls")
+        "api/redoc/",
+        SpectacularRedocView.as_view(
+            url="/api/schema/",
+        ),
+        name="redoc",
     ),
-
-    # Shortner Endpoints
-    path(
-        route="api/shortner/",
-        view=include("app.shortner.urls")
-    ),
-
+    path("api/users/", include("app.users.urls")),
 ]

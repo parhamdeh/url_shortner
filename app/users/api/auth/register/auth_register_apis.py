@@ -8,6 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from app.apis.renderer import CustomResponseRenderer
 from app.apis.throttle import PublicThrottle
 from app.users.api.auth.register.auth_register_serializers import (
     PendingOtpResponseSerializer,
@@ -26,6 +27,7 @@ class SignUpApi(APIView):
 
     permission_classes = (AllowAny,)
     throttle_classes = (PublicThrottle,)
+    renderer_classes = (CustomResponseRenderer,)
 
     @extend_schema(
         tags=["auth"],

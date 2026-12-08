@@ -1,5 +1,7 @@
-"""
-URL configuration for config project.
-"""
+"""Main URL configuration for the project."""
 
-urlpatterns = []
+from django.urls import include, path
+
+urlpatterns = [
+    path("", include("app.apis.urls")),
+]
