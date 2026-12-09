@@ -9,7 +9,7 @@ from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
 from django_redis import get_redis_connection
@@ -23,10 +23,7 @@ from app.users.exceptions.otp_exceptions import (
     OTPAttemptsExceededError,
     PendingRegistrationNotFoundError,
 )
-from app.users.exceptions.auth_exceptions import (
-    EmailAlreadyExistsError,
-    UsernameAlreadyExistsError,
-)
+from services.users.users_services import _create_user
 from app.utils.types.auth_types import (
     AuthVerifyRegistrationOTPInputType,
     AuthTokenResultType,
@@ -35,6 +32,10 @@ from app.users.services.auth.utils_services import (
     build_registration_key,
     hash_otp,
     normalize_email,
+)
+from app.users.selectors.users.users_selectors import (
+    get_one_user_by_email,
+    get_one_user_by_username
 )
 
 
@@ -150,54 +151,6 @@ def _validate_otp(
         raise InvalidOTPError(
             str(_("The submitted OTP is invalid."))
         )
-
-
-def _create_user(
-    registration_data: dict[str, Any],
-) -> Any:
-    """
-    Create a user using validated pending registration data.
-
-    The password is already hashed before being stored in cache.
-
-    Args:
-        registration_data: Pending registration information.
-
-    Returns:
-        Newly created user instance.
-
-    Raises:
-        EmailAlreadyExistsError: If email is already registered.
-        UsernameAlreadyExistsError: If username is already registered.
-        ApplicationError: If database integrity fails.
-    """
-    email = normalize_email(str(registration_data["email"]))
-    username = str(registration_data["username"]).strip()
-
-    if User.objects.filter(email=email).exists():
-        raise EmailAlreadyExistsError(
-            str(_("This email address is already registered."))
-        )
-
-    if User.objects.filter(username=username).exists():
-        raise UsernameAlreadyExistsError(
-            str(_("This username is already taken."))
-        )
-
-    try:
-        return User.objects.create(
-            email=email,
-            username=username,
-            last_name=registration_data["last_name"],
-            password=registration_data["password"],
-            birth_date=registration_data.get("birth_date"),
-        )
-
-    except IntegrityError as exc:
-        raise ApplicationError(
-            str(_("Could not create the user account."))
-        ) from exc
-
 
 def _generate_auth_tokens(user: Any) -> tuple[str, str]:
     """
