@@ -29,5 +29,9 @@ urlpatterns = [
         ),
         name="redoc",
     ),
-    path("api/users/", include("app.users.urls")),
+    path(
+    "api/users/",
+    include("app.users.urls", namespace="users"
+    ),
+),
 ]

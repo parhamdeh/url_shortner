@@ -36,7 +36,7 @@ def login_user(*, data: AuthLoginTypes) -> AuthTokenResultType:
 
     if user is None:
         raise InvalidCredentialsError(
-            message=str(_("Invalid email or password."))
+            message=str(_("Invalid credentials."))
         )
 
     access_token, refresh_token = _generate_auth_tokens(user)

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import logging
 from typing import Any
@@ -147,6 +148,7 @@ def _validate_otp(
         )
 
 
+
 def verify_registration_otp(
     data: AuthVerifyRegistrationOTPInputType,
 ) -> AuthTokenResultType:
@@ -169,25 +171,27 @@ def verify_registration_otp(
     """
     email = normalize_email(data.email)
     registration_key = build_registration_key(email)
-
     lock_key = f"{REGISTRATION_LOCK_PREFIX}{registration_key}"
 
     logger.info(
         "Registration verification: key_fingerprint=%s",
-        __import__("hashlib").sha256(
+        hashlib.sha256(
             registration_key.encode("utf-8")
         ).hexdigest()[:12],
     )
 
-    redis_connection = get_redis_connection("default")
-
-    lock = redis_connection.lock(
-        lock_key,
-        timeout=OTP_LOCK_TIMEOUT,
-        blocking_timeout=OTP_LOCK_BLOCKING_TIMEOUT,
-    )
+    lock = None
+    acquired = False
 
     try:
+        redis_connection = get_redis_connection("default")
+
+        lock = redis_connection.lock(
+            lock_key,
+            timeout=OTP_LOCK_TIMEOUT,
+            blocking_timeout=OTP_LOCK_BLOCKING_TIMEOUT,
+        )
+
         acquired = lock.acquire(blocking=True)
 
         if not acquired:
@@ -195,43 +199,36 @@ def verify_registration_otp(
                 str(_("Registration verification is already in progress."))
             )
 
-        try:
-            print(registration_key, "**********************************************")
-            registration_data = _get_pending_registration(
-                registration_key
+        registration_data = _get_pending_registration(registration_key)
+
+        stored_email = normalize_email(
+            str(registration_data.get("email", ""))
+        )
+
+        if not hmac.compare_digest(stored_email, email):
+            raise PendingRegistrationNotFoundError(
+                str(_("Pending registration was not found."))
             )
 
-            stored_email = normalize_email(
-                str(registration_data.get("email", ""))
-            )
-            print(stored_email, email, "#########################################################")
-            if not hmac.compare_digest(stored_email, email):
-                raise PendingRegistrationNotFoundError(
-                    str(_("Pending registration was not found."))
-                )
+        _validate_otp(
+            email=email,
+            submitted_otp=data.otp,
+            registration_key=registration_key,
+            registration_data=registration_data,
+        )
 
-            _validate_otp(
-                email=email,
-                submitted_otp=data.otp,
-                registration_key=registration_key,
-                registration_data=registration_data,
-            )
+        with transaction.atomic():
+            user = _create_user(registration_data)
 
-            with transaction.atomic():
-                user = _create_user(registration_data)
+        access_token, refresh_token = _generate_auth_tokens(user)
 
-            access_token, refresh_token = _generate_auth_tokens(user)
+        cache.delete(registration_key)
 
-            cache.delete(registration_key)
-
-            return AuthTokenResultType(
-                user=user,
-                access_token=access_token,
-                refresh_token=refresh_token,
-            )
-
-        finally:
-            lock.release()
+        return AuthTokenResultType(
+            user=user,
+            access_token=access_token,
+            refresh_token=refresh_token,
+        )
 
     except (ApplicationError, LockError):
         raise
@@ -240,3 +237,7 @@ def verify_registration_otp(
         raise ApplicationError(
             str(_("Authentication storage is temporarily unavailable."))
         ) from exc
+
+    finally:
+        if acquired and lock is not None:
+            lock.release()

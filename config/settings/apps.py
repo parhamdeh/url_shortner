@@ -44,7 +44,6 @@ LOCAL_APPS = [
     'app.sms_gateway',
     'app.shortner',
     # 'app.notification',
-    'app.auth',
     'app.core',
 ]
 

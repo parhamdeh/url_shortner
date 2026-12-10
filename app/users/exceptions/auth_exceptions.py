@@ -27,7 +27,7 @@ class UserInactiveError(ApplicationError):
 
 
 class InvalidCredentialsError(ApplicationError):
-    """Raised when login credentials are invalid."""
+    """Raised when authentication credentials are invalid."""
 
 
 class AuthenticationFailedError(ApplicationError):
