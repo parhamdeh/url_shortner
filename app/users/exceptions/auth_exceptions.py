@@ -24,3 +24,11 @@ class UserCreationError(ApplicationError):
 
 class UserInactiveError(ApplicationError):
     """Raised when an inactive user attempts a restricted operation."""
+
+
+class InvalidCredentialsError(ApplicationError):
+    """Raised when login credentials are invalid."""
+
+
+class AuthenticationFailedError(ApplicationError):
+    """Raised when the authentication process fails unexpectedly."""

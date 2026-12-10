@@ -15,15 +15,13 @@ from django.utils.translation import gettext_lazy as _
 from django_redis import get_redis_connection
 from redis.exceptions import LockError, RedisError
 
-from rest_framework_simplejwt.tokens import RefreshToken
-
 from app.utils.exceptions.app import ApplicationError
 from app.users.exceptions.otp_exceptions import (
     InvalidOTPError,
     OTPAttemptsExceededError,
     PendingRegistrationNotFoundError,
 )
-from services.users.users_services import _create_user
+from app.users.services.users.users_services import _create_user
 from app.utils.types.auth_types import (
     AuthVerifyRegistrationOTPInputType,
     AuthTokenResultType,
@@ -32,12 +30,8 @@ from app.users.services.auth.utils_services import (
     build_registration_key,
     hash_otp,
     normalize_email,
+    _generate_auth_tokens,
 )
-from app.users.selectors.users.users_selectors import (
-    get_one_user_by_email,
-    get_one_user_by_username
-)
-
 
 logger = logging.getLogger(__name__)
 
@@ -152,23 +146,6 @@ def _validate_otp(
             str(_("The submitted OTP is invalid."))
         )
 
-def _generate_auth_tokens(user: Any) -> tuple[str, str]:
-    """
-    Generate SimpleJWT access and refresh tokens.
-
-    Args:
-        user: Newly authenticated user.
-
-    Returns:
-        Access and refresh JWT tokens.
-    """
-    refresh = RefreshToken.for_user(user)
-
-    return (
-        str(refresh.access_token),
-        str(refresh),
-    )
-
 
 def verify_registration_otp(
     data: AuthVerifyRegistrationOTPInputType,
@@ -219,6 +196,7 @@ def verify_registration_otp(
             )
 
         try:
+            print(registration_key, "**********************************************")
             registration_data = _get_pending_registration(
                 registration_key
             )
@@ -226,7 +204,7 @@ def verify_registration_otp(
             stored_email = normalize_email(
                 str(registration_data.get("email", ""))
             )
-
+            print(stored_email, email, "#########################################################")
             if not hmac.compare_digest(stored_email, email):
                 raise PendingRegistrationNotFoundError(
                     str(_("Pending registration was not found."))

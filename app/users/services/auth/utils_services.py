@@ -3,8 +3,11 @@
 
 import hashlib
 import hmac
+from typing import Any
 
 from django.conf import settings
+
+from rest_framework_simplejwt.tokens import RefreshToken
 
 
 REGISTRATION_KEY_PREFIX = "users:registration:"
@@ -36,3 +39,21 @@ def hash_otp(*, email: str, otp: str) -> str:
         msg=message,
         digestmod=hashlib.sha256,
     ).hexdigest()
+
+
+def _generate_auth_tokens(user: Any) -> tuple[str, str]:
+    """
+    Generate SimpleJWT access and refresh tokens.
+
+    Args:
+        user: Newly authenticated user.
+
+    Returns:
+        Access and refresh JWT tokens.
+    """
+    refresh = RefreshToken.for_user(user)
+
+    return (
+        str(refresh.access_token),
+        str(refresh),
+    )

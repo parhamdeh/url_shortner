@@ -11,7 +11,7 @@ class AuthRegisterTypes(UserCreateInputType):
 
 @dataclass
 class AuthLoginTypes:
-    username: str
+    email: str
     password: str
 
 @dataclass(frozen=True, slots=True)

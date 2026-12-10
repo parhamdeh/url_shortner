@@ -108,6 +108,16 @@ def deliver_message(
     delivery_key = payload_context.pop("delivery_key", None)
 
     if delivery_key:
+        from django_redis import get_redis_connection
+
+        redis_client = get_redis_connection("default")
+
+        logger.info(
+            "Celery Redis configuration: db=%s, host=%s, port=%s",
+            redis_client.connection_pool.connection_kwargs.get("db"),
+            redis_client.connection_pool.connection_kwargs.get("host"),
+            redis_client.connection_pool.connection_kwargs.get("port"),
+        )
         code = cache.get(delivery_key)
 
         if code is None:

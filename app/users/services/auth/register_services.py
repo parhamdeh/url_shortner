@@ -136,6 +136,7 @@ def register_user(data: AuthRegisterTypes) -> dict[str, Any]:
     registration_id = secrets.token_urlsafe(32)
 
     registration_key = build_registration_key(email)
+    print(registration_key, "**************************************")
     delivery_key = f"{OTP_DELIVERY_KEY_PREFIX}{registration_id}"
 
     registration_data = _prepare_registration_data(
@@ -182,6 +183,15 @@ def register_user(data: AuthRegisterTypes) -> dict[str, Any]:
             delivery_key=delivery_key,
             registration_id=registration_id,
         )
+        logger.info("Registration OTP task queued successfully.")
+
+        cached_data = cache.get(registration_key)
+
+        logger.info(
+            "Registration cache after queue: exists=%s, type=%s",
+            cached_data is not None,
+            type(cached_data).__name__,
+        )
 
     except PendingRegistrationAlreadyExistsError:
         if delivery_saved:
@@ -191,6 +201,9 @@ def register_user(data: AuthRegisterTypes) -> dict[str, Any]:
 
     except Exception as exc:
         if registration_saved:
+            logger.exception(
+            "Registration initialization failed; cache cleanup started."
+)
             cache.delete(registration_key)
 
         if delivery_saved:
